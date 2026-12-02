@@ -1,0 +1,41 @@
+services:
+  rs-sdk-server:
+    image: rs-sdk-server
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    container_name: rs-sdk-server
+    ports:
+      - "127.0.0.1:8888:8888"
+      - "127.0.0.1:43594:43594"
+      - "127.0.0.1:7780:7780"
+
+    environment:
+      - MEMORY_DIAGNOSTICS_DIR=/opt/server/data/memory
+      - BUG_REPORTS_FILE=/opt/server/data/bug-reports.jsonl
+      - GE_DATABASE=/opt/server/data/market.sqlite
+      - HISCORES_HIDDEN_NAMES=georgedroyd,groyper,testsave47,maxbittker,max,ironpick,goldsmith,goldfish,goldfletch,goldvanilla
+      - NODE_DEBUG=true
+      - BUILD_STARTUP=false
+      - BUILD_STARTUP_UPDATE=false
+      - DB_BACKEND=sqlite
+      - EASY_STARTUP=true
+      - FRIEND_SERVER=true
+      - LOGIN_SERVER=true
+      - NODE_MEMBERS=true
+      - NODE_PORT=43594
+      - NODE_RANDOM_EVENTS=false
+      - NODE_TICKRATE=400
+      - NODE_XPRATE=25
+      - WEBSITE_REGISTRATION=false
+      - WEB_PORT=8888
+      - WORLD_FEED_MAX_CLIENTS=128
+      - WORLD_FEED_IDLE_TIMEOUT_MS=120000
+      - GATEWAY_PUBLIC_PORT=7780
+      - MAX_PLAYERS_PER_IP=50
+    volumes:
+      - lostcity_data:/opt/server/data
+    restart: unless-stopped
+
+volumes:
+  lostcity_data:

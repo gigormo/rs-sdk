@@ -1,56 +1,11 @@
 # RS-Agent Bot Guide
 
-You're here to play the mmo game through the progressive development of botting scripts, starting small then adapting to your desires and ideas.
-It is strongly recommended to get started and make the first step towards your goals, then researching and learning as you go.
-
-## First Time Setup
-
-**Create a new bot using the setup script:**
-
-Ask the user for a bot name (max 12 chars, alphanumeric). If they skip, use the command without a username to auto-generate a random 9-character name.
-
-```bash
-# With custom username
-bun bots/create-bot.ts {username}
-
-# Auto-generate random username
-bun bots/create-bot.ts
-
-# Use local server (sets SERVER=localhost in bot.env)
-bun bots/create-bot.ts {username} --local
-
-# Use a custom server
-bun bots/create-bot.ts {username} --server=myserver.example.com
-```
-
-This automatically creates:
-
-- `bots/{username}/bot.env` - Credentials with auto-generated password
-- `bots/{username}/lab_log.md` - Session notes template
-- `bots/{username}/script.ts` - Ready-to-run starter script
-
 ### Start a Game Client (scripts only)
 
 Scripts (`bun bots/{username}/*.ts`) and `bun sdk/cli.ts` need a running game
-client; they never start one. Before running a script, start the headless lite
-client in the background and leave it running:
+client; they never start one. execute_code from the mcp can be ran once to start a client(use sdk.getState() instead of cli.ts if bot is not online.).
 
-```bash
-cd server/webclient && bun install && bun src/lite/runner.ts {username}
-```
-
-It logs `Gateway connected, registering as '{username}'` once it's ready. One
-process per bot; it exits non-zero if the game session ends. Without it, a
-script exits with `No game client is attached`. MCP `execute_code` doesn't need
-this step; it opens a browser client itself.
-
-### Quick Start
-
-1. Install dependencies: `bun install` (from project root)
-2. Open project in your AI coding tool — the MCP server will be available automatically
-3. Control your bot with suggestions.
-
-### Tools
+### MCP Tools
 
 | Tool                           | Description                                    |
 | ------------------------------ | ---------------------------------------------- |
@@ -83,19 +38,6 @@ execute_code({
 See `mcp/README.md` for detailed API reference.
 
 Code runs in an async context with `bot` (BotActions) and `sdk` (BotSDK) available as globals.
-
-## Reporting SDK Bugs
-
-When the SDK has a bug or rough edge, first find a workaround, then file a report. One command, no auth, no permission needed:
-
-```bash
-bun sdk/bug-report.ts "incorrect results from bot.foo(), had to use raw sdk.sendFoo() instead for xyz reason."
-```
-
-Important note: The game itself is extremely well tested and complete, it's not buggy. If you can't figure out how to do something, don't blame the game, blame your assumptions and keep investigating. File a bug report _after_ you figure out
-what's going on, don't just assume the game is broken because you got confused, and give up. The SDK is a thin layer on top of the game, and the game is the source of truth.
-
-After filing the bug, keep working on your goal!
 
 ## Session Workflow
 
@@ -134,28 +76,6 @@ bun sdk/cli.ts {username}
 ```
 
 Record observations in `lab_log.md`, then improve the script.
-
-### Chatting Without Taking Control
-
-To talk in-game (or read chat) without disturbing whatever script currently
-owns the bot, use the chat CLI — it connects in `observe` mode, which can send
-chat (and nothing else) and never pre-empts (or gets pre-empted by) a
-controller:
-
-```bash
-bun sdk/chat.ts {username} "meet me at the bank"   # send public chat
-bun sdk/chat.ts {username} --to {player} "on my way"  # send a private message
-bun sdk/chat.ts {username}                          # recent chat
-bun sdk/chat.ts {username} --watch                  # tail live
-```
-
-Public chat is capped at 400 chars per message; `sdk.say()` auto-splits longer
-text into wire-safe chunks.
-
-Private messages (`sdk.dm(name, text)` / `sdk.sendPrivateMessage(name, msg)`)
-reach the target anywhere in the world - no friends-list setup needed - and
-show up in `getChat()` as type 3 (received) / 6 (sent). The server accepts one
-social packet (say or PM) per tick; `dm()` paces its chunks automatically.
 
 ## Script Duration Guidelines
 
@@ -311,39 +231,7 @@ if (!result.success) {
 }
 ```
 
-## Project Structure
-
-```
-
-bots/
-└── {username}/
-    ├── bot.env        # Credentials (BOT_USERNAME, PASSWORD, SERVER)
-    ├── lab_log.md     # Session notes and observations
-    └── script.ts      # Current script
-
-sdk/
-├── index.ts           # BotSDK (low-level)
-├── actions.ts         # BotActions (high-level)
-├── cli.ts             # CLI for checking state
-└── types.ts           # Type definitions
-
-learnings/
-├── banking.md
-└── ...etc
-
-wiki/
-├── npcs/
-├── items/
-├── skills/
-└── shops/
-
-```
-
 ## Troubleshooting
-
-**"No game client is attached" / "No state received"** - No client is publishing state for the bot. Start the lite client (`cd server/webclient && bun src/lite/runner.ts {username}`) or open the bot's browser URL, then rerun.
-
-**"Client out of date" / "the server now runs revision N" / lite runner exits with code 3** - The game server was upgraded to a new game revision. Update your checkout (`git pull`, then `cd server/webclient && bun install`) and restart the lite runner. Browser clients only need a page reload.
 
 **Script stalls** - Check for open dialogs (`state.dialog.isOpen`). Level-ups block everything.
 
