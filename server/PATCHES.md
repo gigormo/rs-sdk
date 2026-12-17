@@ -12,6 +12,11 @@ is kept as the previous era's backup). The systematic
 audit (compare the mods commits between old and new vendor branches, file-level + added-line
 survival) is described in the project memory; this file is the human-readable checklist.
 
+**Last upstream sync: 2026-12-16**, reviewed up to Engine-TS `c9fa180d`, Content `e2dd10756`,
+Client-TS `55331b2`. Some commits were deliberately skipped (new pack pipeline, compiler 0.9.8,
+client renames that swap `gsmart`/`gsmarts`): see `docs/upstream-sync-2026-12-16.md` before the
+next sync.
+
 ---
 
 ## Engine (`server/engine/`)
@@ -142,6 +147,22 @@ survival) is described in the project memory; this file is the human-readable ch
       dropped without it. Replaced King of the Hill (migration `20260926000000_runite_mine`
       drops `koth_capture`).
       Verify: `grep -n "runite_mined" ../content/scripts/skill_mining/scripts/mining.rs2 && grep -n "RUNITE_MINED" src/engine/script/handlers/DebugOps.ts`
+- [ ] **Implicit Iron Man hiscores** — new accounts start eligible (`Player.ironman = true`); existing saves
+      load ineligible. State is a tagged 14-byte block after the v10 save body (`IRONMAN_SAVE_TAG`), NOT a
+      `SAV_VERSION` bump: older servers reject newer versions, so a bump would lock players out on rollback.
+      Silently cleared (no in-game UI) on completed trades & staked duels (`InvOps.ts` `BOTH_MOVEINV`),
+      Grand Exchange offer commit (`GrandExchange.ts`), picking up another player's drops / PvP loot /
+      Party Room drops (`Obj.ts` `owner64` + `origin` + `ironmanReasonFor`, `World.ts` merge taint,
+      `ObjOps.ts` `OBJ_TAKEITEM`, `InvOps.ts` drop ops), burning another player's logs (`firemaking.rs2` →
+      `IRONMAN_OBJ_USED` 10015), buying anything a shop doesn't stock by default, saving >1,000 gp in total on
+      shop items marked down 10%+ by overstock (`shop.rs2` → `IRONMAN_SHOP_BUY` 10013), or >10,000
+      post-multiplier PvP combat XP (`pvp_combat.rs2`/`pvp_magic.rs2` → `IRONMAN_PVP_XP` 10014). Shield of
+      Arrav / Heroes' Quest hand-over items are exempt from the trade and pickup rules (`isPartnerQuestItem`
+      in `Ironman.ts`).
+      Mirrored into `account_ironman` (migration `20261215000000_account_ironman`) on login/autosave/logout
+      in `LoginServer.ts`; filtered via `?ironman=1` toggle in `web/pages/hiscores.ts` +
+      `RankedHiscoresWorker.ts`, plus programmatic JSON APIs `/api/ironman` and `/api/hiscores`.
+      Verify: `bun test test/ironman.test.ts`
 - [ ] **Equipment hiscores sprites** — `LoginServer.ts` `outfitAppearance()` stores the worn
       outfit's resolved appearance slots (wearpos2/3 masking needs obj config) in
       `hiscore_outfit.appearance` (migration `20260926010000_hiscore_outfit_appearance`) on every
@@ -155,6 +176,14 @@ survival) is described in the project memory; this file is the human-readable ch
       on every logout pushed maxed players down for continuing to play. Quest points (type 100,
       `updateQuestHiscore()`) follows the same rule.
       Verify: `grep -n "existing.level === totalLevel ? existing.playtime" src/server/login/LoginServer.ts`
+- [ ] **Hiscore relog penalty** — relogging wipes action cooldowns and stops the playtime clock, so every
+      board ranks and shows `playtime + relogs * RELOG_PENALTY_TICKS` (6, `src/util/Playtime.ts`).
+      `Player.relogs` counts logins after the first (`World.processLogins`; not takeovers/reconnects), is
+      stamped per level-up like `levelPlaytime`, saved in a second tagged block after the Iron Man one
+      (`RELOG_SAVE_TAG`) and stored raw in `hiscore(_large).relogs` (migration
+      `20261216000000_hiscore_relogs`). Relogs from before 2026-12-16 live in `account_relogs` (migration
+      `20261216010000_account_relogs`), filled once from the session logs along with the existing rows.
+      Verify: `bun test test/level-playtime.test.ts test/ironman.test.ts`
 - [ ] **Worker-thread crash hardening** — `src/server/InternalClient.ts` uses persistent
       `.on('close'/'error')` handlers instead of `.once()` (a second ws error after a
       successful open was an unhandled EventEmitter 'error' that killed the worker → every
