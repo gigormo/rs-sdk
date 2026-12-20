@@ -1,7 +1,17 @@
-{   "mcpServers": {
-    "rs-agent": {
-      "command": "bun",
-      "args": ["run", "mcp/server.ts"]
+{
+    "mcpServers": {
+        "rs-agent": {
+            "command": "bun",
+            "args": [
+                "run",
+                "mcp/server.ts"
+            ],
+            "exposure": "direct",
+            "toolExposure": {
+            },
+            "docs": {
+                "description": "For interfacing with bots in rs-sdk server"
+            }
+        }
     }
-  }
 }

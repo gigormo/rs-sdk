@@ -8,7 +8,7 @@ services:
     ports:
       - "127.0.0.1:8888:8888"
       - "127.0.0.1:43594:43594"
-      - "127.0.0.1:7780:7780"
+      - "127.0.0.1:7781:7781"
 
     environment:
       - MEMORY_DIAGNOSTICS_DIR=/opt/server/data/memory
@@ -31,7 +31,7 @@ services:
       - WEB_PORT=8888
       - WORLD_FEED_MAX_CLIENTS=128
       - WORLD_FEED_IDLE_TIMEOUT_MS=120000
-      - GATEWAY_PUBLIC_PORT=7780
+      - GATEWAY_PUBLIC_PORT=7781
       - MAX_PLAYERS_PER_IP=50
     volumes:
       - lostcity_data:/opt/server/data

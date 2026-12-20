@@ -58,7 +58,7 @@ RUN sed -i 's/port: Environment.WEB_PORT,/port: Environment.WEB_PORT, hostname: 
 
 WORKDIR /opt/server
 
-EXPOSE 8080/tcp
+EXPOSE 8888/tcp
 EXPOSE 43594/tcp
 EXPOSE 7780/tcp
 
