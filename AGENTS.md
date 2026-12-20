@@ -1,98 +1,248 @@
 # RS-Agent Bot Guide
----
 
-## Client & MCP Tools
+### Start a Game Client (scripts only)
 
-- **Starting a client:** `bun bots/{username}/*.ts` and `bun sdk/cli.ts` require a running client. Run MCP `execute_code` once to auto-connect/start one (call `sdk.getState()` instead of `cli.ts` if the bot is offline). Upon receiving a handover, the bot is online.
-- **Available Tools:**
-  - `execute_code(bot_name, code)`: Runs in an async context with `bot` and `sdk` globals (e.g., `execute_code({ bot_name: "mybot", code: "return sdk.getInventory();" })`).
-  - `disconnect_bot(name)`: Disconnects the bot.
-  - See `mcp/README.md` for full API details.
+Scripts (`bun bots/{username}/*.ts`) and `bun sdk/cli.ts` need a running game
+client; they never start one. execute_code from the mcp can be ran once to start a client(use sdk.getState() instead of cli.ts if bot is not online.).
 
----
+### MCP Tools
 
-## Session Workflow (Persistent Character)
+| Tool                           | Description                                    |
+| ------------------------------ | ---------------------------------------------- |
+| `execute_code(bot_name, code)` | Run code on a bot. Auto-connects on first use. |
+| `list_bots()`                  | List connected bots                            |
+| `disconnect_bot(name)`         | Disconnect a bot                               |
 
-1. **Check state:** Run `bun sdk/cli.ts {username}` for position, inventory, skills, and nearby entities (skip if newly created at spawn).
-2. **Write script:** Edit `bots/{username}/script_name.ts` (keep one focused task per script).
-3. **Run & iterate:** Execute `bun bots/{username}/script_name.ts`, then re-check `bun sdk/cli.ts {username}` after completion or failure.
+### Example
 
-### Script Duration
-- **Fail fast:** Use **10s** for new/untested logic, **30s–1m** for validated steps, and **5+ min** sparingly for proven grinding runs.
+```typescript
+// Just execute - auto-connects on first use
+execute_code({
+  bot_name: "mybot",
+  code: `
+    const state = sdk.getState();
+    console.log('Position:', state.player.worldX, state.player.worldZ);
 
----
+    // Chop trees for 1 minute
+    const endTime = Date.now() + 60_000;
+    while (Date.now() < endTime) {
+      const tree = sdk.findNearbyLoc(/^tree$/i);
+      if (tree) await bot.chopTree(tree);
+    }
 
-### Knowledge Base
-- **Blocked paths:** On `"I can't reach"` messages, check for closed gates or inaccessible targets.
-- **Reference:** Grep `learnings/` and `wiki/` for skill guides, item/NPC locations, and shop info.
----
+    return sdk.getInventory();
+  `,
+});
+```
 
-## NPC Locate tool
-- Can be used to find locations like banks
- ```bash
-   bun wiki/npc-locate.ts cow
-   bun wiki/npc-locate.ts "shop keeper" --area lumbridge
-   bun wiki/npc-locate.ts guard --area varrock --limit 20
- ```
+See `mcp/README.md` for detailed API reference.
 
-## Loc Locate tool
-- Finds exact static-object (loc) spawn coordinates — ore rocks, doors, scenery. Generic display names (e.g. "Rocks") mean you usually query the config name instead (`tin` matches `tinrock1`/`tinrock2`).
- ```bash
-   bun wiki/loc-locate.ts tin
-   bun wiki/loc-locate.ts "copper" --area varrock
-   bun wiki/loc-locate.ts rock --near 3222,3222 --radius 300
- ```
+Code runs in an async context with `bot` (BotActions) and `sdk` (BotSDK) available as globals.
 
-## Dialog-choice extractor
-- Prints the exact `~p_choice` strings an NPC script offers, with trigger values and the label each choice jumps to — check it before clicking dialog options (`sdk.clickDialogByText` / `navigateDialog`).
- ```bash
-   bun wiki/dialog-choices.ts gujuo                  # by NPC config name
-   bun wiki/dialog-choices.ts jerico.rs2 --labels    # direct script path
-   bun wiki/dialog-choices.ts "shop keeper" --json   # fuzzy search, machine-readable
- ```
+## Session Workflow
+
+This is a **persistent character** - you don't restart fresh each time. The workflow is:
+
+### 1. Check World State First
+
+Before writing any script, check where the bot is and what it has:
+
+```bash
+bun sdk/cli.ts {username}
+```
+
+This shows: position, inventory, skills, nearby NPCs/objects, and more.
+
+**Exception**: Skip this if you just created the character and know it's at spawn.
+
+**Tutorial Check**: If the character is in the tutorial area, call `await bot.skipTutorial()` before running any other scripts. The tutorial blocks normal gameplay.
+
+### 2. Write Your Script
+
+Edit `bots/{username}/script_name.ts` with your goal. Keep scripts focused on one task. you may write multiple scripts for different tasks and switch between them.
+
+### 3. Run the Script
+
+```bash
+bun bots/{username}/script_name.ts
+```
+
+### 4. Observe and Iterate
+
+Watch the output. After the script finishes (or fails), check state again:
+
+```bash
+bun sdk/cli.ts {username}
+```
+
+Record observations in `lab_log.md`, then improve the script.
+
+## Script Duration Guidelines
+
+**Start short, extend as you gain confidence:**
+
+| Duration      | Use When                                              |
+| ------------- | ----------------------------------------------------- |
+| **10s**       | New script, single actions, untested logic, debugging |
+| **30s-1 min** | Validated approach, building confidence               |
+| **5+ min**    | Proven strategy, grinding runs. USE SPARINGLY         |
+
+A failed 5-minute run wastes more time than five 30 second diagnostic runs. **Fail fast and start simple.**
+
+Look out for "I can't reach" messages - the solution is often to open closed gates or that the item isn't accessible.
+
+Read and grep in the learnings/ and wiki/ folder for tips, skill guides, item and npc locations, and shop information.
 
 ## SDK API Reference
 
-For the complete method reference, exact async signatures, parameter defaults, and return types, see `sdk/API.md` (auto-generated from source).
+For the complete method reference, see **[sdk/API.md](sdk/API.md)** (auto-generated from source).
 
-- `bot.*`: High-level actions that attempt to observe method-specific evidence (`chopTree`, `walkTo`, `attack`, etc.). Always check the result when a method returns one.
-- `sdk.*`: State queries and low-level browser-client dispatches. A successful `send*` result does **not** prove the game server applied the effect.
+**Quick overview:**
 
-### `bot.*` Quick Reference
-*All actions auto-call `dismissBlockingUI()`. Optional arguments are marked with `?`.*
+- `bot.*` - High-level actions that attempt to observe method-specific evidence (chopTree, walkTo, attack, etc.). Check a result when the method returns one.
+- `sdk.*` - State queries and low-level browser-client dispatches. A successful `send*` result does not prove the game server applied the effect.
 
-- **Movement & World:** `walkTo(x, z, tol?)` (pathfinds, opens doors), `openDoor(target?)`, `pickupItem(target)`
-- **NPCs & Combat:** `talkTo(target)`, `interactNpc(target, opt?)` (`'trade'`, `'fish'`), `attack(target)`, `castSpell(target, spell)`, `pickpocketNpc(target)` (detects XP vs. stun)
-- **Objects & Skills:** `interactLoc(target, opt?)` (`'mine'`, `'smelt'`), `chopTree(target?)`, `burnLogs(target?)`, `fletchLogs(product?)`, `craftLeather(product?)`, `smithAtAnvil(product)`
-- **Items & Gear:** `equipItem(target)`, `unequipItem(target)`, `eatFood(target)` (returns HP gained), `useItemOnLoc(item, loc)`, `useItemOnNpc(item, npc)`
-- **Bank & Shop:** `openBank()`, `depositItem(target, amt?)`, `withdrawItem(slot, amt?)`, `openShop(target?)`, `buyFromShop(target, amt?)`, `sellToShop(target, amt?)`
-- **UI & Dialog:** `closeInterface()`, `closeShop()`, `closeBank()`, `dismissBlockingUI()`, `navigateDialog(choices)`, `skipTutorial()`
+### bot.\* Quick Reference
 
-### `sdk.*` Quick Reference (Direct Calls)
-- **State & Queries:** `getState()`, `getSkill(name)`, `getSkillXp(name)`, `getInventory()`, `findInventoryItem(pat)`, `findNearbyNpc(pat)`, `findNearbyLoc(pat)`, `findNearbyPlayer(pat)`, `getNearbyPlayers()`, `findGroundItem(pat)`, `scanNearbyLocs(radius?)` (async, `await` it)
-- **UI & Dialog:** `getDialog()`, `clickDialogByText(pat)` (prefer), `sendClickDialog(opt)` (by `index`), `sendClickComponent(id)`, `sendCloseModal()`, `sendCloseShop()`
-- **Inventory:** `sendDropItem(slot)`, `sendUseItem(slot)` (bury, etc.), `sendUseItemOnItem(src, dst)`
-- **Chat & Timing:** `say(text)` (auto-chunks), `dm(name, text)` (auto-chunks), `getChat(opts?)` (chat history, 500-deep), `getNewChat(opts?)` (unseen only), `waitForChat({from, matching, timeout})`, `waitForCondition(pred)`, `waitForTicks(n)`
+| Method                          | What it does                                                     |
+| ------------------------------- | ---------------------------------------------------------------- |
+| `walkTo(x, z, tolerance?)`      | Pathfind to coords, opens doors along the way                    |
+| `talkTo(target)`                | Walk to NPC, start dialog                                        |
+| `interactNpc(target, option?)`  | Walk to NPC, interact with any option (e.g. `'trade'`, `'fish'`) |
+| `interactLoc(target, option?)`  | Walk to loc, interact with any option (e.g. `'mine'`, `'smelt'`) |
+| `attack(target)`                | Walk to an NPC or player and start combat                    |
+| `castSpell(target, spell)`      | Cast a combat spell on an NPC or player                         |
+| `pickpocketNpc(target)`         | Pickpocket NPC, detects XP gain vs stun                          |
+| `chopTree(target?)`             | Chop tree, wait for logs                                         |
+| `pickupItem(target)`            | Pick up ground item                                              |
+| `openDoor(target?)`             | Open a door or gate                                              |
+| `openBank()`                    | Open nearest bank                                                |
+| `depositItem(target, amount?)`  | Deposit item to bank                                             |
+| `withdrawItem(slot, amount?)`   | Withdraw item from bank                                          |
+| `closeInterface()`              | Close any open modal (shop, bank, book, quest scroll)            |
+| `closeShop()` / `closeBank()`   | Close the shop / bank interface                                  |
+| `openShop(target?)`             | Open shop via shopkeeper NPC                                     |
+| `buyFromShop(target, amount?)`  | Buy item from open shop                                          |
+| `sellToShop(target, amount?)`   | Sell item to open shop                                           |
+| `equipItem(target)`             | Equip from inventory                                             |
+| `unequipItem(target)`           | Unequip to inventory                                             |
+| `eatFood(target)`               | Eat food, returns HP gained                                      |
+| `useItemOnLoc(item, loc)`       | Use inventory item on loc (e.g. fish on range)                   |
+| `useItemOnNpc(item, npc)`       | Use inventory item on NPC                                        |
+| `burnLogs(target?)`             | Light logs with tinderbox                                        |
+| `fletchLogs(product?)`          | Fletch logs with knife                                           |
+| `craftLeather(product?)`        | Craft leather with needle                                        |
+| `smithAtAnvil(product)`         | Smith bars at anvil                                              |
+| `dismissBlockingUI()`           | Dismiss level-up dialogs (called automatically by all actions)   |
+| `navigateDialog(choices)`       | Auto-click through dialog options                                |
+| `skipTutorial()`                | Skip the tutorial island                                         |
+
+### sdk.\* Commonly Used Directly
+
+| Method                                              | What it does                                        |
+| --------------------------------------------------- | --------------------------------------------------- |
+| `getState()`                                        | Full world state snapshot                           |
+| `getSkill(name)` / `getSkillXp(name)`               | Skill info                                          |
+| `getInventory()` / `findInventoryItem(pattern)`     | Inventory queries                                   |
+| `findNearbyNpc(pattern)` / `findNearbyLoc(pattern)` | Find nearby entities                                |
+| `findNearbyPlayer(pattern)` / `getNearbyPlayers()`  | Find other players                                  |
+| `findGroundItem(pattern)`                           | Find ground items                                   |
+| `getDialog()`                                       | Current dialog state                                |
+| `sendClickDialog(option)`                           | Click dialog option by its published `index`        |
+| `clickDialogByText(pattern)`                        | Click dialog option by label — prefer this          |
+| `sendClickComponent(id)`                            | Click interface button                              |
+| `sendCloseModal()` / `sendCloseShop()`              | Close the open modal / shop                         |
+| `sendDropItem(slot)`                                | Drop inventory item                                 |
+| `sendUseItem(slot)`                                 | Use inventory item (bury, etc.)                     |
+| `sendUseItemOnItem(src, dst)`                       | Combine two items                                   |
+| `say(text)`                                         | Send chat, auto-chunked past the length cap         |
+| `dm(name, text)`                                    | Send a private message, auto-chunked                |
+| `getChat(opts?)` / `getNewChat(opts?)`              | Read chat history (500-deep) / only unseen messages |
+| `waitForChat(opts?)`                                | Wait for a message (`{from, matching, timeout}`)    |
+| `waitForCondition(pred)`                            | Wait for state predicate                            |
+| `waitForTicks(n)`                                   | Wait n game ticks                                   |
+| `scanNearbyLocs(radius?)`                           | Async extended-range loc scan; must be awaited      |
+
+See `sdk/API.md` for exact async signatures, parameter defaults, and return
+types.
+
+### Code environments
+
+MCP `execute_code` exposes `bot` and `sdk` directly. Standalone
+`bots/{username}/*.ts` files must import `runScript` and receive
+`{ bot, sdk }` in its callback. Do not paste runner-context expressions into
+`execute_code`.
+
+Only one control connection should own a bot. Use observe mode for read-only
+monitoring, avoid overlapping action programs on the same bot, and inspect
+`sdk.getStateAge()` before acting after a disconnect or long pause.
 
 ---
 
-## UI, Modals & Dialogs
+### Modals Hide the Inventory
 
-- **Modals hide inventory:** Open shops/banks replace the inventory tab, causing the server to silently reject inventory packets (`component not visible`). Always close them first via `bot.closeInterface()`, `bot.closeShop()`, or `sdk.sendCloseModal()`. Never click the UI's "Close Window" component ID.
-- **Dialog option order:** Skill dialogs (fletching, crafting) emit 4 buttons per product (`Make X`, `Make 10`, `Make 5`, `Product Name`). Never assume index order—use `sdk.clickDialogByText(/arrow shaft/i)` or `bot.fletchLogs('arrow shaft')`.
-- **Level-up dialogs:** All `bot.*` methods auto-call `dismissBlockingUI()`. Only call it manually (or check `sdk.getState()?.dialog.isOpen`) when looping raw `sdk.*` calls.
+A shop or bank modal replaces the inventory tab, so the server rejects
+inventory packets sent underneath it as "component not visible" — with no game
+message. Close the modal before doing anything else:
 
----
+```typescript
+await bot.closeInterface(); // any modal
+await bot.closeShop(); // shop specifically
+await sdk.sendCloseModal(); // low-level
+```
 
-## Error Handling & Troubleshooting
+Don't click the interface's own "Close Window" component id. It's a
+client-side close button with no server trigger; the SDK now routes those to a
+close for you, but the named methods above are what to reach for.
 
-- **Check `bot.*` results:**
-  ```typescript
-  const res = await bot.chopTree();
-  if (!res.success) { /* handle res.message */ }
-  ```
-- **Script stalls:** Check `state.dialog.isOpen` (level-ups block all actions).
-- **Wrong target:** Anchor regexes (`/^tree$/i`, not `/tree/i` which matches `"tree stump"`).
-- **Silent failures (`send*`):** `send*` returning success only means bytes were written, not that the action ran:
-  - **Client `cant_reach`:** The client pathfinds before sending and drops unreachable ops with no server message. Check `target.reachable` or pass `{reachable: true}` to `find*` (returns `null` if unreachable).
-  - **Server `UNSET_MAP_FLAG`:** Refused ops (mid-action, stunned, gone target, bad option) or blocking modals fail silently. Check `state.opFeedback.opRejectedCount` around sends, and gate loops on observed state changes rather than timers.
+### Dialog Options Are Not In Product Order
+
+Skill dialogs (fletching, crafting) publish four buttons _per product_ — Make
+X, Make 10, Make 5, then one labelled with the product name. Arrow shafts are
+option 4 of 12, not option 1. Never assume ordering:
+
+```typescript
+const dialog = sdk.getDialog();
+console.log(dialog?.options.map((o) => `${o.index}: ${o.text}`));
+await sdk.clickDialogByText(/arrow shaft/i); // or bot.fletchLogs('arrow shaft')
+```
+
+### Dismiss Level-Up Dialogs
+
+All BotActions methods automatically dismiss blocking UI (level-up dialogs, etc.) before executing. You don't need to call this manually in loops.
+
+```typescript
+// Only needed if using low-level sdk methods directly:
+await bot.dismissBlockingUI();
+
+// Or manually check
+if (sdk.getState()?.dialog.isOpen) {
+  await sdk.sendClickDialog(0);
+}
+```
+
+### Error Handling
+
+```typescript
+const result = await bot.chopTree();
+if (!result.success) {
+  console.log(`Failed: ${result.message}`);
+  // Handle failure - maybe walk somewhere else
+}
+```
+
+## Troubleshooting
+
+**Script stalls** - Check for open dialogs (`state.dialog.isOpen`). Level-ups block everything.
+
+**"Can't reach"** - Path is blocked. Try walking closer first, or find a different target.
+
+**Wrong target** - Use more specific regex patterns: `/^tree$/i` not `/tree/i` (which matches "tree stump").
+
+**Everything succeeds and nothing happens** - The two silent failure modes. A
+`send*` returning success only means the client wrote bytes; it is not an ack.
+
+- **The client never sent anything.** The client pathfinds before every interaction, and when it can't route it returns `cant_reach` without writing a packet - so the server never replies "I can't reach that!" either. Check `reachable` on the target before using it. `find*` already prefers reachable matches; pass `{reachable: true}` to get `null` instead of an unreachable one.
+- **The server discarded the op.** A refused op (mid-action, stunned, target gone or out of view, bad option) gets `UNSET_MAP_FLAG` and nothing else - no message, no error. A blocking modal is worse: the op is accepted and the trigger never runs. Check `state.opFeedback.opRejectedCount` around a send, and gate loops on an observed effect rather than on a timer.
+
+Start small and build up!
