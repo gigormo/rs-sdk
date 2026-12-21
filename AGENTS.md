@@ -1,11 +1,53 @@
 # RS-Agent Bot Guide
 
+## First Time Setup
+
+**Create a new bot using the setup script:**
+
+Ask the user for a bot name (max 12 chars, alphanumeric). If they skip, use the command without a username to auto-generate a random 9-character name.
+
+```bash
+# With custom username
+bun bots/create-bot.ts {username}
+
+# Auto-generate random username
+bun bots/create-bot.ts
+
+# Use local server (sets SERVER=localhost in bot.env)
+bun bots/create-bot.ts {username} --local
+
+# Use a custom server
+bun bots/create-bot.ts {username} --server=myserver.example.com
+```
+
+This automatically creates:
+
+- `bots/{username}/bot.env` - Credentials with auto-generated password
+- `bots/{username}/lab_log.md` - Session notes template
+- `bots/{username}/script.ts` - Ready-to-run starter script
+
 ### Start a Game Client (scripts only)
 
 Scripts (`bun bots/{username}/*.ts`) and `bun sdk/cli.ts` need a running game
-client; they never start one. execute_code from the mcp can be ran once to start a client(use sdk.getState() instead of cli.ts if bot is not online.).
+client; they never start one. Before running a script, start the headless lite
+client in the background and leave it running:
 
-### MCP Tools
+```bash
+cd server/webclient && bun install && bun src/lite/runner.ts {username}
+```
+
+It logs `Gateway connected, registering as '{username}'` once it's ready. One
+process per bot; it exits non-zero if the game session ends. Without it, a
+script exits with `No game client is attached`. MCP `execute_code` doesn't need
+this step; it opens a browser client itself.
+
+### Quick Start
+
+1. Install dependencies: `bun install` (from project root)
+2. Open project in your AI coding tool — the MCP server will be available automatically
+3. Control your bot with suggestions.
+
+### Tools
 
 | Tool                           | Description                                    |
 | ------------------------------ | ---------------------------------------------- |
@@ -38,6 +80,8 @@ execute_code({
 See `mcp/README.md` for detailed API reference.
 
 Code runs in an async context with `bot` (BotActions) and `sdk` (BotSDK) available as globals.
+
+Important note: The game itself is extremely well tested and complete, it's not buggy. If you can't figure out how to do something, don't blame the game, blame your assumptions and keep investigating.
 
 ## Session Workflow
 
@@ -95,7 +139,7 @@ Read and grep in the learnings/ and wiki/ folder for tips, skill guides, item an
 
 ## SDK API Reference
 
-For the complete method reference, see **[sdk/API.md](sdk/API.md)** (auto-generated from source).
+For the complete method reference, see `sdk/API.md` (auto-generated from source). Avoid reading `.ts` files in `sdk/` when possible, prefer docs instead.
 
 **Quick overview:**
 
@@ -231,7 +275,39 @@ if (!result.success) {
 }
 ```
 
+## Project Structure
+
+```
+
+bots/
+└── {username}/
+    ├── bot.env        # Credentials (BOT_USERNAME, PASSWORD, SERVER)
+    ├── lab_log.md     # Session notes and observations
+    └── script.ts      # Current script
+
+sdk/
+├── index.ts           # BotSDK (low-level)
+├── actions.ts         # BotActions (high-level)
+├── cli.ts             # CLI for checking state
+└── types.ts           # Type definitions
+
+learnings/
+├── banking.md
+└── ...etc
+
+wiki/
+├── npcs/
+├── items/
+├── skills/
+└── shops/
+
+```
+
 ## Troubleshooting
+
+**"No game client is attached" / "No state received"** - No client is publishing state for the bot. Start the lite client (`cd server/webclient && bun src/lite/runner.ts {username}`) or open the bot's browser URL, then rerun.
+
+**"Client out of date" / "the server now runs revision N" / lite runner exits with code 3** - The game server was upgraded to a new game revision. Update your checkout (`git pull`, then `cd server/webclient && bun install`) and restart the lite runner. Browser clients only need a page reload.
 
 **Script stalls** - Check for open dialogs (`state.dialog.isOpen`). Level-ups block everything.
 
