@@ -135,7 +135,7 @@ A failed 5-minute run wastes more time than five 30 second diagnostic runs. **Fa
 
 Look out for "I can't reach" messages - the solution is often to open closed gates or that the item isn't accessible.
 
-Read and grep in the learnings/ and wiki/ folder for tips, skill guides, item and npc locations, and shop information.
+Read and grep in the learnings/ and wiki/ folder for tips, skill guides, item and npc locations, and shop information. For exact coordinates of objects, ground items, or NPCs, use the locator tools — see **World Locator Tools** below.
 
 ## SDK API Reference
 
@@ -150,7 +150,7 @@ For the complete method reference, see `sdk/API.md` (auto-generated from source)
 
 | Method                          | What it does                                                     |
 | ------------------------------- | ---------------------------------------------------------------- |
-| `walkTo(x, z, tolerance?)`      | Pathfind to coords, opens doors along the way                    |
+| `walkTo(x, z, tolerance?)`      | Pathfind to coords, opens doors/gates along the way                    |
 | `talkTo(target)`                | Walk to NPC, start dialog                                        |
 | `interactNpc(target, option?)`  | Walk to NPC, interact with any option (e.g. `'trade'`, `'fish'`) |
 | `interactLoc(target, option?)`  | Walk to loc, interact with any option (e.g. `'mine'`, `'smelt'`) |
@@ -275,6 +275,19 @@ if (!result.success) {
 }
 ```
 
+## World Locator Tools (wiki/)
+Read-only local analysis — safe to run while bots are live; no game client needed.
+
+| Tool | Finds |
+| --- | --- |
+| `bun wiki/loc-locate.ts <query>` | Static object (LOC) placements **and** ground-item (OBJ) spawns — e.g. ore rocks, doors, quest skulls |
+| `bun wiki/npc-locate.ts <query>` | NPC spawn points — e.g. cows, shop keepers |
+
+Shared flags: `--area <name>` (fuzzy), `--json`, `--limit <n>`, `--all` (show
+every match), `--rebuild` (force cache rebuild). `loc-locate.ts` adds
+`--near <x>,<z>` + `--radius <tiles>` (distance-sorted results) and
+`--locs-only` / `--objs-only`.
+
 ## Project Structure
 
 ```
@@ -299,7 +312,11 @@ wiki/
 ├── npcs/
 ├── items/
 ├── skills/
-└── shops/
+├── shops/
+├── loc-locate.ts        # locator: LOC placements + ground-item (OBJ) spawns
+├── npc-locate.ts        # locator: NPC spawns
+├── item-spawn-locate.ts # deprecated wrapper → loc-locate
+└── cache/               # gitignored derived indexes (auto-rebuilt)
 
 ```
 

@@ -9,6 +9,9 @@ public-client/
 server.json
 .env
 
+# Derived world-index caches for wiki/loc-locate.ts (auto-rebuilt)
+wiki/cache/
+
 backups/
 .obsidian/
 
