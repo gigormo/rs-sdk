@@ -1,98 +1,90 @@
-# Planes, Floors, Stairs & Ladders
+# Planes, Stairs & Ladders
 
-Ground-truth mental model for multi-floor movement. Read this before writing any
-script that goes up/down a tower, castle, dungeon, or ladder. These are **normal
-server mechanics, not bugs** — the server is not "doing something wrong." Do not
-enumerate speculative failure modes as "confusion"; run one cheap live test and
-fix what actually breaks (try-fail-fix).
+Successful patterns for moving between world levels.
 
-## The model
+## What `level` is
 
-- **`player.level` = the building floor (the plane).** `0` = ground floor, `1` =
-  first floor, `2` = second floor, and so on. It is *not* a "zone floor index" —
-  an older handover note saying so is misleading.
-- **A building stacks its floors at the same x,z.** The *same* coordinates on
-  *different* levels are different floors of one building. This is why locator
-  output looks like coordinates "overlap" — they don't overlap; they are the same
-  tile seen on two floors. (`(3103,3159)` appearing at both L0 and L1 in the
-  Wizards' Tower is exactly this.)
-- **Staircase / ladder tiles are SOLID — you cannot stand on them.** You interact
-  from an adjacent tile, and a climb/ladder teleport lands you on an *adjacent*
-  tile, never on top of the destination staircase part. So each segment is:
-  stand adjacent → interact → land adjacent to the next part → (walk 1–2 tiles if
-  needed) → interact again. Never expect to land on the next staircase's tile.
-- **Cross-plane pathfinding FAILS.** `walkTo`, `findNearbyNpc`, and
-  `scanNearbyLocs` are plane-scoped. Stairs, ladders, and teleport NPCs are the
-  only ways between planes. You must physically be on the correct plane before
-  walking.
-- **State latency:** a plane-change teleport takes ~10 ticks to land in state.
-  Wait, then **observe** `(x, z, level)` — never assume the change happened.
-- **Basements / dungeons:** the entrance teleport usually drops you at a *far away
-  location*, often still on level 0 (a long-standing dev decision). Rule of thumb:
-  `z > 5000` ⇒ a special region (dungeon/basement/etc.). This is a heuristic, not
-  an absolute: a building at z 5500 can still have level-1 floors. Treat `z > 5000`
-  as "read this region's local coords/scripts," not as "no floors here."
+`player.level` is the **map plane (floor)** the bot is standing on. It is *not*
+a skill level and *not* a combat level. The world is a stack of up to four
+planes:
 
-## Pattern: climb a building floor by floor
+| `player.level` | Meaning |
+|---|---|
+| 0 | Ground floor / surface |
+| 1 | First floor (upstairs) |
+| 2 | Second floor |
+| 3 | Third floor |
 
-Drive it with **concrete waypoints + observed verification**. Do not build an
-abstract "which floor am I on" model — that is where the fear loop starts.
+- **Where it comes from:** the server tells the client which plane the player is
+  on inside the teleport/move packet (the client reads a 2-bit `minusedlevel`,
+  so the range is 0–3); the state collector copies it onto every snapshot as
+  `player.level`. It is a property of *where the body is*, nothing else.
+- **It only changes by teleporting:** walking never changes `level` — the client
+  only updates the plane from teleport packets. Stairs, ladders, trapdoors, and
+  entrance/exit teleports do. A climb is *the* way between planes.
+- **Don't confuse it with the other "levels":**
+  - `player.combatLevel` — combat level (PvP/wilderness danger)
+  - `getSkill(name).level` / `skill.level` — skill level (Attack, Hitpoints, …)
+  - `npc.combatLevel` / `npc.vislevel` — NPC combat level
+  - `player.level` — plane/floor only. If you need HP or a skill level, use
+    `getSkill(...)`; if you need PvP strength, use `combatLevel`.
+
+## The floor model
+
+- **Stacked `(x, z)` coordinates:** Building floors share the same `(worldX, worldZ)` footprint. Identical `(x, z)` pairs across levels are *different planes*, not duplicate/overlapping entities.
+- **Plane-scoped queries & pathing:** `walkTo`, `find*`, and `scanNearbyLocs` are scoped to the player's current plane. Cross-plane movement requires stairs, ladders, trapdoors, or teleports. Pathfinding collision data and doors are keyed per plane (`level, x, z`), so a route can never silently pass through a wall onto another floor.
+- **Locs carry their plane:** `NearbyLoc.level` is the plane the loc was observed on. A loc reference carried across a climb/descend is stale — re-scan instead of interacting, or the click resolves against the wrong floor.
+- **Solid stair/ladder tiles:** Locs are obstacles you stand *adjacent* to; a climb places you on a nearby valid tile on the target plane, not on the loc itself.
+- **Dungeons & basements are separate regions, not negative levels:** Underground areas are usually separate `(x, z)` regions (the SDK notes they share level 0 but use Z offsets of +6400) that can still have their own `level` values. Always read `(worldX, worldZ, level)` after a transition instead of assuming.
+- **Doors:** Usually handled automatically by `walkTo` along a single-plane route. Door data exists on levels 0–2.
+
+## Climbing between floors
+
+Find the staircase part for the current floor, pick the direction **explicitly** (a mid landing offers both up and down — a loose `/climb/i` can bounce you back down), wait for the teleport, observe:
 
 ```typescript
-// Climb to targetLevel. Select the staircase part BY NAME for the current floor
-// (spiralstairs / spiralstairsmiddle / spiralstairstop), never a loose
-// /staircase/i match, and pick an EXPLICIT up/down op — a mid landing can offer
-// both "Climb up" and "Climb down", and a loose regex can bounce you back down.
 async function climbTo(targetLevel: number) {
-  for (let guard = 0; guard < 8; guard++) {
-    const lvl = sdk.getState()?.player?.level ?? 0;
-    if (lvl === targetLevel) return true;
-
-    const up = lvl < targetLevel;
-    const part = staircasePartForLevel(lvl);            // by name, per-floor part
-    // Stand ADJACENT to the solid staircase tile, then interact:
-    await bot.walkTo(part.standNextTo.x, part.standNextTo.z, 2);
-    const r = await bot.interactLoc(part.loc, up ? /climb[- ]?up/i : /climb[- ]?down/i);
-    if (!r?.success) console.warn(`climb op failed: ${r?.message ?? r?.reason}`);
-
-    await sdk.waitForTicks(10);                          // let the plane change land
+  for (let i = 0; i < 6; i++) {
+    const level = sdk.getState()?.player?.level ?? 0;
+    if (level === targetLevel) return true;
+    const part = (await sdk.scanNearbyLocs(12)).find((l) => /staircase/i.test(l.name));
+    if (!part) { console.warn(`no staircase on level ${level}`); await sdk.waitForTicks(3); continue; }
+    const op = level < targetLevel ? /climb[- ]?up/i : /climb[- ]?down/i;
+    const r = await bot.interactLoc(part, op);
+    if (!r?.success) console.warn(`climb: ${r?.message ?? r?.reason}`);
+    await sdk.waitForTicks(10); // plane change takes ~10 ticks to land
     const p = sdk.getState()?.player;
-    console.log(`climb: now level ${p?.level} at (${p?.worldX},${p?.worldZ})`);
-    // If level did NOT change, the part/op was wrong — re-scan and retry.
-    // Any mismatch is DATA to fix, not confirmation of a fear.
+    console.log(`now level ${p?.level} at (${p?.worldX},${p?.worldZ})`);
   }
   return (sdk.getState()?.player?.level ?? 0) === targetLevel;
 }
 ```
 
-Doors are **not** something to pre-worry about: `walkTo` opens doors/gates along
-its route automatically.
+A change in `player.level` is the reliable success evidence for a climb — the
+teleport can land between state polls with the climb animation never observed,
+so the SDK itself treats `levelChanged` as proof the interaction worked
+(`sdk/actions.ts`, `interactLoc`).
 
-## Worked example: Wizards' Tower
+Doors are a non-issue — `walkTo` opens them along the route.
 
-| Thing | Where | Notes |
-|---|---|---|
-| Entrance / ladder top | (3104,3162) L0 | "Climb-down" → basement region (z~957x) |
-| Sedridor (basement) | (3103,9571) | z > 5000 region |
-| Basement ladder up | (3103,9576) | "Climb-up" → surface (~3105,3162) |
-| `spiralstairs` | (3103,3159) **L0** | "Climb up" → lands on **L1** near (3104,3161) |
-| `spiralstairsmiddle` | (3103,3159) **L1** | has BOTH up & down — pick "Climb up" → lands on **L2** |
-| `spiralstairstop` | (3104,3160) **L2** | "Climb down" → back to L1 |
-| Wizard Mizgog | (3103,3163) **L2** | the quest's "3rd floor" = plane 2 |
+## Basements & dungeons
 
-Route basement → Mizgog: ladder up at (3103,9576) → walk to (3103,3159) →
-**Climb up** → wait 10 ticks → walk to (3103,3159) on L1 (you landed adjacent to
-the middle part) → **Climb up** → wait → walk to Mizgog (3103,3163).
+Entrance teleports usually drop you at a far-away location, often still on level 0. Rule of thumb: `z > 5000` ⇒ special region (dungeon/basement; typically a +6400 Z offset from the surface footprint). Heuristic, not absolute — a building at z 5500 can still have level-1 floors. Read the region's local coords/scripts instead of assuming.
 
-Why the coords "overlap": (3103,3159) is the staircase tile on *both* L0 and L1 —
-same tile, different floors — and you never land ON it because it's solid.
+## Wizards' Tower (worked example)
 
-## Anti-fear-loop rules
+| Thing (config id) | Coords | Floor | Notes |
+|---|---|---|---|
+| Entrance / ladder top (`wizards_tower_laddertop`) | (3104,3162) | L0 | "Climb-down" → basement |
+| Sedridor | (3103,9571) | z>5000 | basement NPC |
+| Basement ladder up (`wizards_tower_ladder`) | (3103,9576) | z>5000 | → surface ~(3105,3162) |
+| `spiralstairs` | (3103,3159) | L0 | display "Staircase"; up → L1 |
+| `spiralstairsmiddle` | (3103,3159) | L1 | display "Staircase"; up + down |
+| `spiralstairstop` | (3104,3160) | L2 | display "Staircase"; down → L1 |
+| Wizard Mizgog | (3103,3163) | L2 | quest "3rd floor" |
 
-- These mechanics are normal and well-defined. Nothing here suggests the server is
-  misbehaving.
-- Don't stack speculation on speculation. One cheap live run beats five paragraphs
-  of worry.
-- Verify every plane change with observed state `(x, z, level)`.
-- When a step actually fails, treat the failure message/position as data and fix
-  that specific thing — don't widen it into a general dread.
+**`scanNearbyLocs` returns the display name, not the config id.** All three staircase parts display as **"Staircase"** — match `/staircase/i` on `l.name` and pick the part by current plane (scanNearbyLocs is plane-scoped) and/or coords, never by id (`spiralstairs` etc. will not match `l.name`).
+
+Basement → Mizgog: ladder up (3103,9576) → climb L0→L1 → climb L1→L2 → walk to (3103,3163).
+
+(3103,3159) is the staircase tile on both L0 and L1 — same tile, different floors — and you never land on it (solid).
