@@ -41,12 +41,6 @@ process per bot; it exits non-zero if the game session ends. Without it, a
 script exits with `No game client is attached`. MCP `execute_code` doesn't need
 this step; it opens a browser client itself.
 
-### Quick Start
-
-1. Install dependencies: `bun install` (from project root)
-2. Open project in your AI coding tool — the MCP server will be available automatically
-3. Control your bot with suggestions.
-
 ### Tools
 
 | Tool                           | Description                                    |
@@ -81,7 +75,7 @@ See `mcp/README.md` for detailed API reference.
 
 Code runs in an async context with `bot` (BotActions) and `sdk` (BotSDK) available as globals.
 
-Important note: The game itself is extremely well tested and complete, it's not buggy. If you can't figure out how to do something, don't blame the game, blame your assumptions and keep investigating.
+Important note: The game itself is extremely well tested and complete, it's not buggy. If you can't figure out how to do something, don't blame the game, blame your assumptions.
 
 ## Session Workflow
 
@@ -278,6 +272,8 @@ if (!result.success) {
 ## World Locator Tools (wiki/)
 Read-only local analysis — safe to run while bots are live; no game client needed.
 
+`wiki/cache/` must never be greped or read, always use the locate tools instead.
+
 | Tool | Finds |
 | --- | --- |
 | `bun wiki/loc-locate.ts <query>` | Static object (LOC) placements **and** ground-item (OBJ) spawns — e.g. ore rocks, doors, quest skulls |
@@ -287,6 +283,8 @@ Shared flags: `--area <name>` (fuzzy), `--json`, `--limit <n>`, `--all` (show
 every match), `--rebuild` (force cache rebuild). `loc-locate.ts` adds
 `--near <x>,<z>` + `--radius <tiles>` (distance-sorted results) and
 `--locs-only` / `--objs-only`.
+
+
 
 ## Project Structure
 

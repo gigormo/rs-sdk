@@ -2,9 +2,7 @@
 description: Handover update
 argument-hint: "[focus]"
 ---
-Our context window is running low. Update these two files for the next agent:
-1. `/bots/HANDOVER.md` (overwrite)
-
+Our context window is running low. Overwrite `bots/HANDOVER.md` for the next agent:
 $1
 
 ## `/bots/HANDOVER.md` — Session State (OVERWRITE)

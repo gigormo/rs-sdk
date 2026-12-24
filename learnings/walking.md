@@ -11,6 +11,8 @@ const result = await bot.walkTo(3222, 3218);  // Walk to Lumbridge
 if (!result.success) console.warn(result.reason, result.message);
 ```
 
+`walkTo` opens doors en route. Tolerance must force adjacency for solid locs (tol 1, not 4) or the climb can't connect — for locs that keep refusing interactions from the landed tile, use `bots/_shared/interaction-tiles.ts` (docs: `bots/_shared/interaction-tiles.md`).
+
 ## Long Distance Walking
 
 `walkTo()` supports long routes. Use waypoints when you intentionally need a

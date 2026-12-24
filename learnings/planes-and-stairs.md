@@ -65,7 +65,7 @@ teleport can land between state polls with the climb animation never observed,
 so the SDK itself treats `levelChanged` as proof the interaction worked
 (`sdk/actions.ts`, `interactLoc`).
 
-Doors are a non-issue — `walkTo` opens them along the route.
+Doors are a non-issue — `walkTo` opens them along the route. Tolerance must force adjacency for solid locs (tol 1, not 4) or the climb can't connect. For staircases that refuse the interaction even when adjacent, see `bots/_shared/interaction-tiles.md` (ranked standing tiles + retry loop).
 
 ## Basements & dungeons
 
