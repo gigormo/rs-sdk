@@ -25,7 +25,14 @@ export const PVP_REFUSALS = [
     'your level difference is too great',
     "i'm already under attack",
     'someone else is already fighting your opponent',
-    'kolodion allows only magical combat'
+    'kolodion allows only magical combat',
+    'that player is already being affected by this spell',
+    'your target is currently immune to that spell',
+    "that player won't let you teleport them",
+    'that player is busy',
+    "you can't use this teleport after level 20 wilderness",
+    'a mysterious force blocks your teleport spell',
+    'your magic level is not high enough for this spell', // bot.attack while auto-casting
 ] as const;
 
 /**
@@ -49,6 +56,12 @@ export const NO_RUNES_REFUSALS = [
     "don't have enough"
 ] as const;
 
+/** The Magic level refusal of every spell, from ~check_spell_requirements in skill_magic/scripts/magic.rs2. */
+export const LEVEL_REFUSALS = ['magic level is not high enough'] as const;
+
+/** `failedspell_impact` in server/content/pack/spotanim.pack: what a target shows when a spell splashes. */
+export const SPLASH_SPOTANIM = 85;
+
 export class ActionHelpers {
     constructor(private sdk: BotSDK) {}
 
@@ -63,7 +76,7 @@ export class ActionHelpers {
         if (!state) return null;
 
         for (const msg of state.gameMessages) {
-            if (this.isMessageAfter(msg, sinceMessageTick)) {
+            if (this.isServerMessageAfter(msg, sinceMessageTick)) {
                 const text = msg.text.toLowerCase();
                 if (phrases.some(phrase => text.includes(phrase))) {
                     return msg.text;
@@ -188,9 +201,13 @@ export class ActionHelpers {
         return maxTick;
     }
 
-    /** True when a message was published after a cursor from getMessageTick(). */
-    isMessageAfter(message: { tick: number; observationId?: number }, cursor: number): boolean {
-        return (message.observationId ?? message.tick) > cursor;
+    /**
+     * True when the server published this message after a cursor from getMessageTick().
+     * Player chat never counts: gameMessages carries public and private chat too, so
+     * anyone nearby could say "Accepted trade." and be taken for the server.
+     */
+    isServerMessageAfter(message: { type: number; tick: number; observationId?: number }, cursor: number): boolean {
+        return message.type === 0 && (message.observationId ?? message.tick) > cursor;
     }
 
     // ============ Op Rejection ============
@@ -229,7 +246,7 @@ export class ActionHelpers {
         if (!state) return false;
 
         for (const msg of state.gameMessages) {
-            if (this.isMessageAfter(msg, sinceMessageTick)) {
+            if (this.isServerMessageAfter(msg, sinceMessageTick)) {
                 const text = msg.text.toLowerCase();
                 if (text.includes("can't reach") || text.includes("cannot reach") || text.includes("i can't reach")) {
                     return true;
@@ -450,7 +467,7 @@ export class ActionHelpers {
                 let failReason: 'locked' | 'cant_reach' | null = null;
                 await this.sdk.waitForCondition(state => {
                     for (const msg of state.gameMessages) {
-                        if (this.isMessageAfter(msg, msgBaseline)) {
+                        if (this.isServerMessageAfter(msg, msgBaseline)) {
                             const text = msg.text.toLowerCase();
                             if (text.includes("locked")) { failReason = 'locked'; return true; }
                             if (text.includes("can't reach") || text.includes("cannot reach")) { failReason = 'cant_reach'; return true; }
