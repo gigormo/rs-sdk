@@ -40,6 +40,7 @@
 
 import { readFileSync, writeFileSync, readdirSync, statSync, renameSync, mkdirSync, existsSync } from 'fs';
 import { join } from 'path';
+import { encodeRs2Coord } from './coord';
 
 const CONTENT_DIR = join(import.meta.dir, '..', 'server', 'content');
 const MAPS_DIR = join(CONTENT_DIR, 'maps');
@@ -414,7 +415,8 @@ function main() {
     const results = findNpcSpawns(query, areaQuery || undefined);
 
     if (json) {
-        console.log(JSON.stringify(results, null, 2));
+        const withRs2 = results.map(s => ({ ...s, rs2: encodeRs2Coord(s.globalX, s.globalZ, s.level) }));
+        console.log(JSON.stringify(withRs2, null, 2));
         return;
     }
 
@@ -445,19 +447,14 @@ function main() {
         }
         let shown = 0;
         for (const [area, areaSpawns] of [...byArea].sort((a, b) => a[0].localeCompare(b[0]))) {
-            const coords = areaSpawns
-                .map(s => `(${s.globalX}, ${s.globalZ})${s.level > 0 ? ` L${s.level}` : ''}`)
-                .join(', ');
-            const list = shown < limit
-                ? coords.split(', ').slice(0, Math.max(1, limit - shown)).join(', ')
-                : '';
-            if (list) {
-                console.log(`  ${area}: ${list}${coords.split(', ').length > list.split(', ').length ? ' …' : ''}`);
-                shown += list.split(', ').length;
-            } else {
-                console.log(`  ${area}: (+${areaSpawns.length} more)`);
-            }
+            // Slice an array of per-spawn strings (the old join/split(', ') broke
+            // tuples apart at the comma inside "(x, z)" and miscounted the limit).
+            const items = areaSpawns.map(s =>
+                `(${s.globalX}, ${s.globalZ})${s.level > 0 ? ` L${s.level}` : ''} rs2=${encodeRs2Coord(s.globalX, s.globalZ, s.level)}`);
             if (shown >= limit) break;
+            const take = items.slice(0, limit - shown);
+            console.log(`  ${area}: ${take.join(', ')}${items.length > take.length ? ' …' : ''}`);
+            shown += take.length;
         }
         console.log('');
     }

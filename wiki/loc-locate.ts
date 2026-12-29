@@ -57,6 +57,7 @@
 
 import { readFileSync, writeFileSync, readdirSync, statSync, renameSync, mkdirSync, existsSync } from 'fs';
 import { join } from 'path';
+import { parsePointArg, encodeRs2Coord } from './coord';
 
 const CONTENT_DIR = join(import.meta.dir, '..', 'server', 'content');
 const MAPS_DIR = join(CONTENT_DIR, 'maps');
@@ -496,7 +497,9 @@ export function findGroundItemSpawns(
 // ─── CLI ─────────────────────────────────────────────────────────────────────
 
 function usage(areas: string[]) {
-    console.log('Usage: bun wiki/loc-locate.ts <query> [--area <areaName>] [--near <x>,<z>] [--radius <tiles>] [--json] [--limit <n>] [--all] [--locs-only] [--objs-only] [--rebuild]');
+    console.log('Usage: bun wiki/loc-locate.ts <query> [--area <areaName>] [--near <x,z>|rs2coord] [--radius <tiles>] [--json] [--limit <n>] [--all] [--locs-only] [--objs-only] [--rebuild]');
+    console.log('--near accepts global "x,z" or an rs2 coord (plane_sqX_sqZ_localX_localZ, e.g. 1_47_50_24_17).');
+    console.log('Decode/encode rs2 <-> global coords: bun wiki/coord.ts <coord>  (see wiki/coordinates.md).');
     console.log('\nSearches BOTH static LOC placements (.jm2 LOC sections) and ground-item');
     console.log('spawns (.jm2 OBJ sections — they appear in-game as ground items).');
     console.log('Caches: wiki/cache/ (auto-rebuilt when server content changes).');
@@ -520,12 +523,14 @@ function main() {
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === '--area') areaQuery = argv[++i] || '';
         else if (argv[i] === '--near') {
-            const [x, z] = (argv[++i] || '').split(',').map(Number);
-            if (isNaN(x) || isNaN(z)) {
-                console.error('--near expects "x,z", e.g. --near 3222,3222');
+            // Accepts global "x,z" or an rs2 coord (plane_sqX_sqZ_localX_localZ,
+            // e.g. 1_47_50_24_17) — rs2 is decoded to global via coord.ts.
+            const pt = parsePointArg(argv[++i] || '');
+            if (!pt) {
+                console.error('--near expects "x,z" (e.g. 3222,3222) or an rs2 coord (e.g. 1_47_50_24_17)');
                 process.exit(1);
             }
-            nearX = x; nearZ = z;
+            nearX = pt.x; nearZ = pt.z;
         }
         else if (argv[i] === '--radius') radius = parseInt(argv[++i]) || undefined;
         else if (argv[i] === '--json') json = true;
@@ -551,7 +556,9 @@ function main() {
     const objs = !locsOnly ? findGroundItemSpawns(query, areaQuery || undefined, undefined, near) : [];
 
     if (json) {
-        console.log(JSON.stringify({ locs, objs }, null, 2));
+        const withRs2 = (s: { globalX: number; globalZ: number; level: number }) =>
+            ({ ...s, rs2: encodeRs2Coord(s.globalX, s.globalZ, s.level) });
+        console.log(JSON.stringify({ locs: locs.map(withRs2), objs: objs.map(withRs2) }, null, 2));
         return;
     }
 
@@ -589,7 +596,7 @@ function main() {
                 // Distance-sorted: one line per placement, nearest first.
                 for (const s of head) {
                     const d = Math.round(Math.hypot(s.globalX - nearX, s.globalZ - nearZ));
-                    console.log(`  (${s.globalX}, ${s.globalZ}) d=${d} [${s.area}]${s.level > 0 ? ` L${s.level}` : ''}`);
+                    console.log(`  (${s.globalX}, ${s.globalZ}) d=${d} [${s.area}]${s.level > 0 ? ` L${s.level}` : ''} rs2=${encodeRs2Coord(s.globalX, s.globalZ, s.level)}`);
                 }
             } else {
                 const byArea = new Map<string, LocSpawn[]>();
@@ -619,7 +626,7 @@ function main() {
         for (const s of head) {
             const d = nearX !== undefined ? ` d=${Math.round(Math.hypot(s.globalX - nearX, s.globalZ - nearZ))}` : '';
             const areaTag = s.area !== 'unknown' ? ` [${s.area}]` : '';
-            console.log(`  ${s.configName} (id ${s.objId}) — (${s.globalX}, ${s.globalZ}) L${s.level} x${s.quantity}${areaTag}${d} [${s.mapSquare} local ${s.localX},${s.localZ}]`);
+            console.log(`  ${s.configName} (id ${s.objId}) — (${s.globalX}, ${s.globalZ}) L${s.level} x${s.quantity}${areaTag}${d} rs2=${encodeRs2Coord(s.globalX, s.globalZ, s.level)}`);
         }
         if (objs.length > head.length) console.log(`  … ${objs.length - head.length} more (raise --limit)`);
         console.log('');

@@ -278,11 +278,18 @@ Read-only local analysis — safe to run while bots are live; no game client nee
 | --- | --- |
 | `bun wiki/loc-locate.ts <query>` | Static object (LOC) placements **and** ground-item (OBJ) spawns — e.g. ore rocks, doors, quest skulls |
 | `bun wiki/npc-locate.ts <query>` | NPC spawn points — e.g. cows, shop keepers |
+| `bun wiki/coord.ts <coord>` | rs2 ↔ global coord converter — decode `1_47_50_24_17` or encode `3032,3217` |
+| `bun wiki/dialog-choices.ts <npc\|script.rs2>` | Exact NPC dialog choices + triggers from .rs2 scripts (for `clickDialogByText`) |
 
-Shared flags: `--area <name>` (fuzzy), `--json`, `--limit <n>`, `--all` (show
-every match), `--rebuild` (force cache rebuild). `loc-locate.ts` adds
-`--near <x>,<z>` + `--radius <tiles>` (distance-sorted results) and
-`--locs-only` / `--objs-only`.
+Both locators share flags: `--area <name>` (fuzzy), `--json`, `--limit <n>`,
+`--all` (show every match), `--rebuild` (force cache rebuild).
+`loc-locate.ts` adds `--near <x>,<z>` + `--radius <tiles>` (distance-sorted
+results) and `--locs-only` / `--objs-only`.
+
+`--near` accepts global `x,z` **or** an rs2 coord (`plane_sqX_sqZ_localX_localZ`,
+e.g. `1_47_50_24_17`); locator results carry the rs2 coord in text output and
+as an `rs2` field in `--json`. Coordinate systems and worked examples:
+`wiki/coordinates.md`.
 
 
 
@@ -311,9 +318,12 @@ wiki/
 ├── items/
 ├── skills/
 ├── shops/
+├── quests/
 ├── loc-locate.ts        # locator: LOC placements + ground-item (OBJ) spawns
 ├── npc-locate.ts        # locator: NPC spawns
-├── item-spawn-locate.ts # deprecated wrapper → loc-locate
+├── coord.ts             # rs2 ↔ global coordinate converter (+ CLI)
+├── coordinates.md       # coordinate system reference
+├── dialog-choices.ts    # NPC dialog choice extractor from .rs2 scripts
 └── cache/               # gitignored derived indexes (auto-rebuilt)
 
 ```

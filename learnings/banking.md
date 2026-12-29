@@ -1,6 +1,7 @@
 # Banking
 
-Successful patterns for bank interactions.
+Successful patterns for bank interactions. 
+All banks are shared, deposit something in Falador, it can be withdrawn in Draynor.
 
 ## Opening the Bank
 
